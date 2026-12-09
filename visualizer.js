@@ -193,6 +193,7 @@ function cacheDom() {
   dom.stepRunButton = document.getElementById("stepRunButton");
   dom.resetButton = document.getElementById("resetButton");
   dom.newStartButton = document.getElementById("newStartButton");
+  dom.shareButton = document.getElementById("shareButton");
   dom.loadingOverlay = document.getElementById("loadingOverlay");
   dom.loadMessage = document.getElementById("loadMessage");
   dom.progressBar = document.getElementById("progressBar");
@@ -255,6 +256,7 @@ function bindEvents() {
   );
   dom.resetButton.addEventListener("click", resetWorkspace);
   dom.newStartButton.addEventListener("click", startFresh);
+  dom.shareButton.addEventListener("click", shareCurrentCode);
   dom.retryLoadButton.addEventListener("click", () => {
     startLoad().catch(() => {});
   });
@@ -325,16 +327,93 @@ function updateExampleButtons() {
 }
 
 function loadInitialCode() {
+  const sharedCode = consumeSharedCodeFromHash();
   const requestedExample = getRequestedExample();
   const savedCode = localStorage.getItem(STORAGE_KEY);
   const defaultExample = requestedExample || getExampleById(DEFAULT_EXAMPLE_ID) || EXAMPLES[0];
 
   state.autoInputs = getAutoInputs();
-  dom.codeInput.value = requestedExample ? defaultExample.code : savedCode || defaultExample.code;
+  // 우선순위: 공유 링크(#code=) > ?example= > 저장된 초안 > 기본 예제
+  if (sharedCode !== null) {
+    dom.codeInput.value = sharedCode;
+    persistDraft(sharedCode);
+  } else {
+    dom.codeInput.value = requestedExample ? defaultExample.code : savedCode || defaultExample.code;
+  }
   // 저장된 초안이 어떤 예제와도 같지 않으면 예제 버튼과 학습 포인트를 표시하지 않는다.
   const matchingExample = EXAMPLES.find((example) => example.code === dom.codeInput.value);
   state.activeExampleId = matchingExample ? matchingExample.id : null;
   updateExampleButtons();
+}
+
+const SHARE_HASH_KEY = "code";
+
+function encodeShareCode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeShareCode(encoded) {
+  try {
+    let base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    while (base64.length % 4) {
+      base64 += "=";
+    }
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+// 공유 링크로 열었을 때 코드를 꺼내고, 주소창의 #code=는 바로 지운다.
+// 지우지 않으면 학생이 코드를 고친 뒤 새로고침할 때 공유 코드로 되돌아가 버린다.
+function consumeSharedCodeFromHash() {
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  const encoded = hashParams.get(SHARE_HASH_KEY);
+  if (encoded === null) {
+    return null;
+  }
+
+  const code = decodeShareCode(encoded);
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  return code;
+}
+
+function buildShareUrl(code) {
+  return `${window.location.origin}${window.location.pathname}#${SHARE_HASH_KEY}=${encodeShareCode(code)}`;
+}
+
+async function shareCurrentCode() {
+  const code = dom.codeInput.value;
+  if (!code.trim()) {
+    flashShareButton("코드가 비어 있어요");
+    return;
+  }
+
+  const url = buildShareUrl(code);
+  try {
+    await navigator.clipboard.writeText(url);
+    flashShareButton("✅ 링크 복사됨");
+  } catch {
+    // file:// 로 열었거나 클립보드 권한이 없으면 직접 복사할 수 있게 보여 준다.
+    window.prompt("아래 링크를 복사해 학생들에게 나눠 주세요.", url);
+  }
+}
+
+function flashShareButton(message) {
+  const original = dom.shareButton.dataset.label || dom.shareButton.textContent;
+  dom.shareButton.dataset.label = original;
+  dom.shareButton.textContent = message;
+  window.clearTimeout(state.shareFlashTimerId);
+  state.shareFlashTimerId = window.setTimeout(() => {
+    dom.shareButton.textContent = original;
+  }, 1800);
 }
 
 function handleCodeInput() {
