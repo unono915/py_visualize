@@ -2,6 +2,7 @@ const EXAMPLES = [
   {
     id: "variables",
     label: "변수 기초",
+    goal: "변수는 값에 붙이는 이름표예요. 값의 종류(자료형)에 따라 카드 색이 어떻게 다른지 살펴보세요.",
     code: `name = 'Alice'
 age = 17
 height = 163.5
@@ -12,6 +13,7 @@ print(name, age)`,
   {
     id: "input",
     label: "input 사용",
+    goal: "input()으로 받은 값은 항상 문자열(str)이에요. int()로 바꾼 age의 자료형과 비교해 보세요.",
     code: `name = input('이름을 입력하세요: ')
 age = int(input('나이를 입력하세요: '))
 print(f'안녕하세요, {name}님! ({age}세)')`,
@@ -19,6 +21,7 @@ print(f'안녕하세요, {name}님! ({age}세)')`,
   {
     id: "list",
     label: "리스트",
+    goal: "append()를 실행하는 순간 리스트 끝에 값이 하나 붙어요. 그 단계에서 fruits 카드가 어떻게 바뀌는지 보세요.",
     code: `fruits = ['사과', '바나나', '딸기', '포도']
 numbers = [10, 20, 30, 40, 50]
 fruits.append('오렌지')
@@ -27,6 +30,7 @@ print(fruits)`,
   {
     id: "dict",
     label: "딕셔너리",
+    goal: "딕셔너리는 키(key)로 값을 찾아요. 새 키를 넣으면 딕셔너리가 어떻게 늘어나는지 확인해 보세요.",
     code: `student = {'name': 'Bob', 'grade': 3, 'score': 95}
 student['city'] = '서울'
 print(student)`,
@@ -34,6 +38,7 @@ print(student)`,
   {
     id: "condition",
     label: "조건문",
+    goal: "조건이 참(True)인 첫 번째 갈래만 실행돼요. temp 값을 35나 10으로 바꿔 다시 실행해 보세요.",
     code: `temp = 28
 is_raining = False
 
@@ -54,6 +59,7 @@ print(f'오늘 추천: {outfit}, {action}')`,
   {
     id: "loop",
     label: "반복문",
+    goal: "반복할 때마다 i와 total이 어떻게 바뀌는지 '다음 반복' 버튼으로 따라가 보세요.",
     code: `total = 0
 nums = []
 for i in range(1, 6):
@@ -63,8 +69,32 @@ for i in range(1, 6):
 print('최종 합계:', total)`,
   },
   {
+    id: "while",
+    label: "while 반복",
+    goal: "조건이 거짓(False)이 되는 순간 반복이 멈춰요. money < 10000이 몇 주차에 False가 될지 먼저 예측해 보세요.",
+    code: `money = 0
+week = 0
+while money < 10000:
+    week += 1
+    money += 3000
+    print(f'{week}주차 저금: {money}원')
+print(f'{week}주 만에 목표 달성!')`,
+  },
+  {
+    id: "max",
+    label: "최댓값 찾기",
+    goal: "best는 '지금까지 본 값 중 가장 큰 값'을 기억해요. 어느 반복에서 best가 바뀌는지 찾아보세요.",
+    code: `scores = [72, 95, 88, 64, 91]
+best = scores[0]
+for score in scores:
+    if score > best:
+        best = score
+print('최고 점수:', best)`,
+  },
+  {
     id: "function",
     label: "함수",
+    goal: "함수는 호출될 때 실행되고, return한 값이 변수에 저장돼요. result와 sum_val이 언제 생기는지 보세요.",
     code: `def greet(name, age):
     msg = f'안녕하세요, {name}님! 나이: {age}'
     return msg
@@ -158,6 +188,7 @@ function cacheDom() {
   dom.variableCount = document.getElementById("variableCount");
   dom.engineStatus = document.getElementById("engineStatus");
   dom.exampleStrip = document.getElementById("exampleStrip");
+  dom.exampleGoal = document.getElementById("exampleGoal");
   dom.runButton = document.getElementById("runButton");
   dom.stepRunButton = document.getElementById("stepRunButton");
   dom.resetButton = document.getElementById("resetButton");
@@ -282,6 +313,12 @@ function updateExampleButtons() {
   for (const button of dom.exampleStrip.querySelectorAll(".example-button")) {
     button.classList.toggle("active", button.dataset.exampleId === state.activeExampleId);
   }
+
+  const activeExample = getExampleById(state.activeExampleId);
+  if (dom.exampleGoal) {
+    dom.exampleGoal.hidden = !activeExample?.goal;
+    dom.exampleGoal.textContent = activeExample?.goal ? `학습 포인트 · ${activeExample.goal}` : "";
+  }
 }
 
 function loadInitialCode() {
@@ -290,8 +327,10 @@ function loadInitialCode() {
   const defaultExample = requestedExample || getExampleById(DEFAULT_EXAMPLE_ID) || EXAMPLES[0];
 
   state.autoInputs = getAutoInputs();
-  state.activeExampleId = defaultExample.id;
   dom.codeInput.value = requestedExample ? defaultExample.code : savedCode || defaultExample.code;
+  // 저장된 초안이 어떤 예제와도 같지 않으면 예제 버튼과 학습 포인트를 표시하지 않는다.
+  const matchingExample = EXAMPLES.find((example) => example.code === dom.codeInput.value);
+  state.activeExampleId = matchingExample ? matchingExample.id : null;
   updateExampleButtons();
 }
 

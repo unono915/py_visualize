@@ -1529,6 +1529,18 @@ textarea,
   }
 }
 
+/* 예제별 학습 포인트 */
+.example-goal {
+  margin: -4px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(232, 247, 244, 0.9);
+  border: 1px solid rgba(65, 170, 157, 0.22);
+  color: #2f6f67;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
 @media (max-width: 1180px) {
   .hero,
   .workspace {
