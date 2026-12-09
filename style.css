@@ -1541,6 +1541,26 @@ textarea,
   line-height: 1.6;
 }
 
+/* 단계 이동 단축키 안내 */
+.step-shortcut-hint {
+  margin: -4px 0 0;
+  color: var(--text-soft);
+  font-size: 0.76rem;
+}
+
+.step-shortcut-hint kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid rgba(136, 170, 193, 0.35);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 0.72rem;
+  text-align: center;
+}
+
 @media (max-width: 1180px) {
   .hero,
   .workspace {

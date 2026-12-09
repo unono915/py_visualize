@@ -263,7 +263,10 @@ function bindEvents() {
   dom.playbackSpeed.addEventListener("change", handlePlaybackSpeedChange);
   dom.firstStepButton.addEventListener("click", () => navigateToStep(0));
   dom.prevStepButton.addEventListener("click", () => navigateToStep(state.currentStepIndex - 1));
-  dom.nextStepButton.addEventListener("click", () => navigateToStep(state.currentStepIndex + 1));
+  dom.nextStepButton.addEventListener("click", () => {
+    stopPlayback();
+    stepForward();
+  });
   dom.nextIterationButton.addEventListener("click", jumpToNextIteration);
   dom.lastStepButton.addEventListener("click", () => navigateToStep(state.executionSteps.length - 1));
   dom.stepRange.addEventListener("input", (event) => {
@@ -726,6 +729,18 @@ function setStepDetailPanelState({ toggle, content, expanded, label }) {
 function navigateToStep(index) {
   stopPlayback();
   selectStep(index);
+}
+
+// 다음 버튼, → 키, 자동 재생이 모두 이 함수로 한 단계씩 나아간다.
+// 앞으로 나아가기 전에 확인할 일이 있으면 이곳에서 처리한다.
+function stepForward() {
+  const targetIndex = state.currentStepIndex + 1;
+  if (!state.executionSteps.length || targetIndex >= state.executionSteps.length) {
+    return false;
+  }
+
+  selectStep(targetIndex);
+  return true;
 }
 
 function jumpToNextIteration() {
@@ -1541,7 +1556,11 @@ function scheduleNextPlaybackStep() {
   }
 
   state.playTimerId = window.setTimeout(() => {
-    selectStep(state.currentStepIndex + 1);
+    state.playTimerId = null;
+    if (!stepForward()) {
+      stopPlayback();
+      return;
+    }
     scheduleNextPlaybackStep();
   }, state.playSpeed);
 }
@@ -3033,6 +3052,62 @@ function handleGlobalKeydown(event) {
   if (event.key === "Escape") {
     closeDetailPreview({ immediate: true });
   }
+
+  if (!shouldHandleStepShortcut(event)) {
+    return;
+  }
+
+  const lastIndex = state.executionSteps.length - 1;
+  switch (event.key) {
+    case "ArrowRight":
+      event.preventDefault();
+      stopPlayback();
+      stepForward();
+      break;
+    case "ArrowLeft":
+      event.preventDefault();
+      navigateToStep(state.currentStepIndex - 1);
+      break;
+    case "Home":
+      event.preventDefault();
+      navigateToStep(0);
+      break;
+    case "End":
+      event.preventDefault();
+      navigateToStep(lastIndex);
+      break;
+    case " ":
+      // 버튼에 포커스가 있으면 브라우저가 이미 클릭을 처리하므로 두 번 실행하지 않는다.
+      if (event.target instanceof HTMLButtonElement) {
+        return;
+      }
+      event.preventDefault();
+      togglePlayback();
+      break;
+    default:
+      break;
+  }
+}
+
+function shouldHandleStepShortcut(event) {
+  if (!state.executionSteps.length || state.isRunning) {
+    return false;
+  }
+
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return false;
+  }
+
+  const target = event.target;
+  if (target instanceof Element && target.closest("textarea, input, select, [contenteditable='true']")) {
+    return false;
+  }
+
+  if (!dom.inputModal.hidden || state.predictionPending) {
+    return false;
+  }
+
+  return true;
 }
 
 function truncatePreview(text, limit = 26) {
