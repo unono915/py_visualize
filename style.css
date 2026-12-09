@@ -1530,8 +1530,13 @@ textarea,
 }
 
 /* 예제별 학습 포인트 */
+.example-area {
+  display: grid;
+  gap: 10px;
+}
+
 .example-goal {
-  margin: -4px 0 0;
+  margin: 0;
   padding: 10px 14px;
   border-radius: 14px;
   background: rgba(232, 247, 244, 0.9);
@@ -1559,6 +1564,105 @@ textarea,
   font-family: inherit;
   font-size: 0.72rem;
   text-align: center;
+}
+
+/* 변수 추적표 */
+.trace-panel {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(136, 170, 193, 0.22);
+}
+
+.trace-panel > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.trace-summary-count {
+  color: var(--mint-deep);
+  font-size: 0.82rem;
+}
+
+.trace-summary-hint {
+  margin-left: auto;
+  color: var(--text-soft);
+  font-size: 0.74rem;
+  font-weight: 400;
+}
+
+.trace-table-wrap {
+  max-height: 240px;
+  overflow: auto;
+  border-top: 1px solid rgba(136, 170, 193, 0.18);
+}
+
+.trace-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.trace-table th,
+.trace-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(136, 170, 193, 0.14);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.trace-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f4fafc;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+
+.trace-table th.trace-var-head {
+  color: #2f6f67;
+  font-family: "Consolas", "D2Coding", monospace;
+}
+
+.trace-table tbody tr {
+  cursor: pointer;
+}
+
+.trace-table tbody tr:hover {
+  background: rgba(232, 247, 244, 0.6);
+}
+
+.trace-table tbody tr.trace-current {
+  background: rgba(255, 244, 214, 0.95);
+  box-shadow: inset 4px 0 0 #f1bc57;
+}
+
+.trace-table .trace-step,
+.trace-table .trace-line {
+  color: var(--text-soft);
+}
+
+.trace-table .trace-changed {
+  font-family: "Consolas", "D2Coding", monospace;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.trace-table .trace-output {
+  color: #3d6b8f;
+}
+
+.trace-empty {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--text-soft);
+  font-size: 0.84rem;
 }
 
 @media (max-width: 1180px) {

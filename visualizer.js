@@ -233,6 +233,9 @@ function cacheDom() {
   dom.frameStack = document.getElementById("frameStack");
   dom.activeLocals = document.getElementById("activeLocals");
   dom.stepTruncatedNote = document.getElementById("stepTruncatedNote");
+  dom.tracePanel = document.getElementById("tracePanel");
+  dom.traceSummaryCount = document.getElementById("traceSummaryCount");
+  dom.traceTableWrap = document.getElementById("traceTableWrap");
   dom.autotestHook = document.getElementById("autotestHook");
 
   if (dom.loadingOverlay) {
@@ -708,6 +711,7 @@ function setupStepExplorer(result, source, options = {}) {
   dom.stepRange.min = "0";
   dom.stepRange.max = String(Math.max(0, state.executionSteps.length - 1));
   dom.stepTruncatedNote.hidden = !state.stepsTruncated;
+  buildTraceTable();
 
   const explicitInitialStep = Number.isInteger(options.initialStepIndex) ? options.initialStepIndex : null;
   const requestedStep = explicitInitialStep === null ? getRequestedStepIndex(state.executionSteps.length) : null;
@@ -755,6 +759,7 @@ function clearStepExplorer() {
     dom.activeLocals.innerHTML = "";
   }
   dom.stepTruncatedNote.hidden = true;
+  resetTraceTable();
   syncStepDetailPanels();
   updatePlayControls();
   updateLineNumbers();
@@ -855,8 +860,183 @@ function selectStep(index) {
   // 프레임/로컬 변수 UI는 초급 모드에서 숨김 처리되어 렌더를 생략한다.
   renderVariables(snapshot.globals || [], state.stepDiffs[safeIndex] || null);
   renderStepConsole(safeIndex);
+  updateTraceTable(safeIndex);
   updateStepControls();
   redrawSceneConnections();
+}
+
+// ---------- 변수 추적표 ----------
+// 손으로 쓰는 추적표처럼, 값이 바뀐 단계만 한 줄씩 적는다.
+// 현재 단계까지의 줄만 보여 주어 앞으로 나올 값을 미리 알려 주지 않는다.
+const TRACE_VALUE_LIMIT = 22;
+
+function buildTraceTable() {
+  if (!dom.traceTableWrap) {
+    return;
+  }
+
+  const steps = state.executionSteps;
+  const columns = [];
+  const seenColumns = new Set();
+  const rows = [];
+
+  steps.forEach((step, index) => {
+    const variables = (step?.globals || []).filter((variable) => normalizeType(variable.type) !== "function");
+    const diff = state.stepDiffs[index] || { created: [], updated: [] };
+    const changedNames = step?.is_final_summary
+      ? variables.map((variable) => variable.name)
+      : [...diff.created, ...diff.updated].filter((name) => findVariableByName(variables, name));
+    const output = getStepConsoleDelta(index > 0 ? steps[index - 1] : null, step).replace(/\s+$/, "");
+
+    if (!changedNames.length && !output && !step?.is_final_summary) {
+      return;
+    }
+
+    changedNames.forEach((name) => {
+      if (!seenColumns.has(name)) {
+        seenColumns.add(name);
+        columns.push(name);
+      }
+    });
+    rows.push({ index, step, variables, changedNames: new Set(changedNames), output });
+  });
+
+  const table = document.createElement("table");
+  table.className = "trace-table";
+
+  const headRow = document.createElement("tr");
+  ["단계", "줄", ...columns, "출력"].forEach((label, columnIndex) => {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    if (columnIndex >= 2 && columnIndex < columns.length + 2) {
+      th.className = "trace-var-head";
+    }
+    headRow.appendChild(th);
+  });
+  const thead = document.createElement("thead");
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  rows.forEach((row) => {
+    const tr = document.createElement("tr");
+    tr.dataset.stepIndex = String(row.index);
+    tr.title = "이 단계로 이동";
+    tr.addEventListener("click", () => navigateToStep(row.index));
+
+    appendTraceCell(tr, row.step?.is_final_summary ? "최종" : String(row.index + 1), "trace-step");
+    appendTraceCell(tr, row.step?.is_final_summary ? "-" : `${row.step?.line ?? ""}`, "trace-line");
+    columns.forEach((name) => {
+      const variable = row.changedNames.has(name) ? findVariableByName(row.variables, name) : null;
+      const text = variable ? formatTraceValue(variable) : "";
+      const cell = appendTraceCell(tr, truncatePreview(text, TRACE_VALUE_LIMIT), variable ? "trace-changed" : "");
+      if (variable && text.length > TRACE_VALUE_LIMIT) {
+        cell.title = text;
+      }
+    });
+    const outputCell = appendTraceCell(tr, truncatePreview(row.output.replace(/\n/g, " ⏎ "), TRACE_VALUE_LIMIT), "trace-output");
+    if (row.output.length > TRACE_VALUE_LIMIT) {
+      outputCell.title = row.output;
+    }
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+
+  dom.traceTableWrap.innerHTML = "";
+  if (!rows.length) {
+    dom.traceTableWrap.appendChild(createTraceEmptyNote());
+  } else {
+    dom.traceTableWrap.appendChild(table);
+  }
+  state.traceRows = Array.from(tbody.children);
+}
+
+function appendTraceCell(tr, text, className) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  if (className) {
+    td.className = className;
+  }
+  tr.appendChild(td);
+  return td;
+}
+
+function createTraceEmptyNote() {
+  const note = document.createElement("p");
+  note.className = "trace-empty";
+  note.textContent = "아직 값이 바뀐 변수가 없어요.";
+  return note;
+}
+
+function formatTraceValue(variable) {
+  const type = normalizeType(variable.type);
+  if (type === "list" || type === "tuple" || type === "set") {
+    const [open, close] = type === "list" ? ["[", "]"] : type === "tuple" ? ["(", ")"] : ["{", "}"];
+    const items = [...(variable.items || [])];
+    if (variable.truncated) {
+      items.push("…");
+    }
+    return `${open}${items.join(", ")}${close}`;
+  }
+
+  if (type === "dict") {
+    const entries = (variable.entries || []).map((entry) => `${entry.key}: ${entry.value}`);
+    if (variable.truncated) {
+      entries.push("…");
+    }
+    return `{${entries.join(", ")}}`;
+  }
+
+  return variable.repr ?? type;
+}
+
+function updateTraceTable(currentIndex) {
+  const rows = state.traceRows || [];
+  if (!rows.length) {
+    if (dom.traceSummaryCount) {
+      dom.traceSummaryCount.textContent = "";
+    }
+    return;
+  }
+
+  let currentRow = null;
+  let visibleCount = 0;
+  rows.forEach((row) => {
+    const visible = Number(row.dataset.stepIndex) <= currentIndex;
+    row.hidden = !visible;
+    row.classList.remove("trace-current");
+    if (visible) {
+      visibleCount += 1;
+      currentRow = row;
+    }
+  });
+
+  if (dom.traceSummaryCount) {
+    dom.traceSummaryCount.textContent = `${visibleCount}줄`;
+  }
+
+  if (!currentRow) {
+    return;
+  }
+
+  currentRow.classList.add("trace-current");
+  const wrap = dom.traceTableWrap;
+  const rowTop = currentRow.offsetTop;
+  const rowBottom = rowTop + currentRow.offsetHeight;
+  if (rowBottom > wrap.scrollTop + wrap.clientHeight || rowTop < wrap.scrollTop) {
+    wrap.scrollTop = Math.max(0, rowBottom - wrap.clientHeight + 4);
+  }
+}
+
+function resetTraceTable() {
+  state.traceRows = [];
+  if (dom.traceTableWrap) {
+    dom.traceTableWrap.innerHTML = "";
+  }
+  if (dom.traceSummaryCount) {
+    dom.traceSummaryCount.textContent = "";
+  }
 }
 
 function renderStepNarration(snapshot, diff, stepIndex) {

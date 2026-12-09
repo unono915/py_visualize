@@ -67,8 +67,10 @@
           <div id="engineStatus" class="status-pill status-loading">엔진 로딩 중</div>
         </div>
 
-        <div class="example-strip" id="exampleStrip"></div>
-        <p id="exampleGoal" class="example-goal" hidden></p>
+        <div class="example-area">
+          <div class="example-strip" id="exampleStrip"></div>
+          <p id="exampleGoal" class="example-goal" hidden></p>
+        </div>
 
         <div class="control-row">
           <button id="runButton" class="action-button primary">▶ 실행</button>
@@ -196,6 +198,15 @@
               </div>
             </section>
             -->
+
+            <details id="tracePanel" class="trace-panel">
+              <summary>
+                <span>📋 변수 추적표</span>
+                <span id="traceSummaryCount" class="trace-summary-count"></span>
+                <span class="trace-summary-hint">값이 바뀐 단계만 적어요 · 줄을 누르면 그 단계로 이동</span>
+              </summary>
+              <div id="traceTableWrap" class="trace-table-wrap"></div>
+            </details>
 
             <p id="stepTruncatedNote" class="truncate-note" hidden>
               코드는 끝까지 실행했지만, 단계가 많아 처음 400단계만 기록했습니다. 마지막 단계는 실행이 끝난 뒤의 최종 상태입니다.
