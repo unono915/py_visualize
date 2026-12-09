@@ -126,6 +126,9 @@
               다음 반복
             </button>
             <button id="lastStepButton" class="step-button" type="button">마지막</button>
+            <button id="predictToggle" class="step-button step-button-predict" type="button" aria-pressed="false"
+              title="값이 바뀌는 줄마다 결과를 먼저 예측해 봅니다">🤔 예측하며 보기</button>
+            <span id="predictScore" class="predict-score" hidden></span>
             <label class="speed-control" for="playbackSpeed">
               <span>속도</span>
               <select id="playbackSpeed" class="speed-select">
@@ -144,6 +147,19 @@
             <div class="step-line-meta">
               <span id="stepLineBadge" class="line-badge">0행</span>
               <span id="stepPhaseText" class="step-phase">실행 기록 없음</span>
+            </div>
+
+            <div id="predictCard" class="predict-card" hidden>
+              <p class="predict-title">🤔 먼저 예측해 보세요</p>
+              <p id="predictQuestion" class="predict-question"></p>
+              <code id="predictCode" class="predict-code"></code>
+              <form id="predictForm" class="predict-form">
+                <input id="predictInput" class="predict-input" type="text" autocomplete="off" spellcheck="false"
+                  aria-label="예측한 값" placeholder="예: 10, 'apple', True" />
+                <button type="submit" class="step-button step-button-primary">확인</button>
+                <button id="predictSkip" type="button" class="step-button">건너뛰기</button>
+              </form>
+              <p id="predictFeedback" class="predict-feedback" hidden></p>
             </div>
 
             <div id="loopProgressPanel" class="loop-progress-panel" hidden>

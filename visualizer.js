@@ -152,6 +152,10 @@ const state = {
   currentStepIndex: -1,
   currentSourceLines: [],
   stepsTruncated: false,
+  predictMode: false,
+  predictionPending: null,
+  predictionRevealing: false,
+  predictScore: { correct: 0, total: 0 },
   lastResult: null,
   lastExecutedSource: "",
   consolePlaybackEnabled: false,
@@ -213,6 +217,15 @@ function cacheDom() {
   dom.lastStepButton = document.getElementById("lastStepButton");
   dom.playPauseButton = document.getElementById("playPauseButton");
   dom.playbackSpeed = document.getElementById("playbackSpeed");
+  dom.predictToggle = document.getElementById("predictToggle");
+  dom.predictScore = document.getElementById("predictScore");
+  dom.predictCard = document.getElementById("predictCard");
+  dom.predictQuestion = document.getElementById("predictQuestion");
+  dom.predictCode = document.getElementById("predictCode");
+  dom.predictForm = document.getElementById("predictForm");
+  dom.predictInput = document.getElementById("predictInput");
+  dom.predictSkip = document.getElementById("predictSkip");
+  dom.predictFeedback = document.getElementById("predictFeedback");
   dom.stepRange = document.getElementById("stepRange");
   dom.stepLineBadge = document.getElementById("stepLineBadge");
   dom.stepPhaseText = document.getElementById("stepPhaseText");
@@ -260,6 +273,9 @@ function bindEvents() {
   dom.resetButton.addEventListener("click", resetWorkspace);
   dom.newStartButton.addEventListener("click", startFresh);
   dom.shareButton.addEventListener("click", shareCurrentCode);
+  dom.predictToggle.addEventListener("click", togglePredictMode);
+  dom.predictForm.addEventListener("submit", submitPrediction);
+  dom.predictSkip.addEventListener("click", skipPrediction);
   dom.retryLoadButton.addEventListener("click", () => {
     startLoad().catch(() => {});
   });
@@ -512,6 +528,8 @@ function startFresh() {
 
   const defaultExample = getExampleById(DEFAULT_EXAMPLE_ID) || EXAMPLES[0];
   stopPlayback();
+  state.predictScore = { correct: 0, total: 0 };
+  updatePredictControls();
   state.activeExampleId = defaultExample.id;
   dom.codeInput.value = defaultExample.code;
   state.lastResult = null;
@@ -731,6 +749,7 @@ function clearStepExplorer() {
   state.currentStepIndex = -1;
   state.stepsTruncated = false;
   state.consolePlaybackEnabled = false;
+  hidePredictionCard();
 
   dom.stepExplorer.hidden = true;
   dom.stepCounter.textContent = "0 / 0";
@@ -823,8 +842,225 @@ function stepForward() {
     return false;
   }
 
+  if (state.predictionPending) {
+    dom.predictInput.focus();
+    return false;
+  }
+
+  if (state.predictMode) {
+    const question = buildPredictionQuestion(targetIndex);
+    if (question) {
+      stopPlayback();
+      showPredictionQuestion(question);
+      return false;
+    }
+  }
+
   selectStep(targetIndex);
   return true;
+}
+
+// ---------- 예측하며 보기 ----------
+// 다음 줄이 변수에 값을 넣는 줄이면, 실행 결과를 보여 주기 전에 학생이 먼저 값을 예측한다.
+const PREDICTABLE_TYPES = new Set(["int", "float", "str", "bool", "none"]);
+const ASSIGNMENT_PATTERN = /^([A-Za-z_][A-Za-z0-9_]*)\s*(\*\*=|\/\/=|\+=|-=|\*=|\/=|%=|=(?!=))/;
+
+function togglePredictMode() {
+  state.predictMode = !state.predictMode;
+  if (state.predictMode) {
+    state.predictScore = { correct: 0, total: 0 };
+  } else {
+    hidePredictionCard();
+  }
+  updatePredictControls();
+}
+
+function updatePredictControls() {
+  dom.predictToggle.setAttribute("aria-pressed", String(state.predictMode));
+  dom.predictToggle.classList.toggle("is-active", state.predictMode);
+  dom.predictToggle.textContent = state.predictMode ? "🤔 예측 모드 켜짐" : "🤔 예측하며 보기";
+  const { correct, total } = state.predictScore;
+  dom.predictScore.hidden = !state.predictMode;
+  dom.predictScore.textContent = total ? `맞힌 예측 ${correct} / ${total}` : "다음 버튼을 누르면 질문이 나와요";
+}
+
+function buildPredictionQuestion(targetIndex) {
+  const step = state.executionSteps[targetIndex];
+  if (!step || step.is_final_summary || (step.input_events || []).length) {
+    return null;
+  }
+
+  if (step.frame_label && step.frame_label !== "Global Frame") {
+    return null;
+  }
+
+  const lineText = getRawSourceLine(step.line).trim();
+  if (/\binput\s*\(/.test(lineText)) {
+    return null;
+  }
+
+  const match = lineText.match(ASSIGNMENT_PATTERN);
+  if (!match) {
+    return null;
+  }
+
+  const name = match[1];
+  const diff = state.stepDiffs[targetIndex] || { created: [], updated: [] };
+  if (!diff.created.includes(name) && !diff.updated.includes(name)) {
+    return null;
+  }
+
+  const variable = findVariableByName(step.globals, name);
+  if (!variable || !PREDICTABLE_TYPES.has(normalizeType(variable.type))) {
+    return null;
+  }
+
+  const previousStep = state.executionSteps[targetIndex - 1];
+  const previous = findVariableByName(previousStep?.globals || [], name);
+  return { targetIndex, name, variable, previous, line: step.line, lineText };
+}
+
+function showPredictionQuestion(question) {
+  state.predictionPending = question;
+  dom.predictCard.hidden = false;
+  dom.predictCard.dataset.state = "asking";
+  dom.predictQuestion.textContent = question.previous
+    ? `${question.line}행을 실행하면 ${question.name}의 값은 무엇이 될까요? (지금 값: ${question.previous.repr})`
+    : `${question.line}행을 실행하면 ${question.name}에는 어떤 값이 들어갈까요?`;
+  dom.predictCode.textContent = question.lineText;
+  dom.predictForm.hidden = false;
+  dom.predictFeedback.hidden = true;
+  dom.predictFeedback.textContent = "";
+  dom.predictInput.value = "";
+  dom.predictInput.focus();
+}
+
+function submitPrediction(event) {
+  event.preventDefault();
+  const pending = state.predictionPending;
+  if (!pending) {
+    return;
+  }
+
+  const answer = dom.predictInput.value;
+  if (!answer.trim()) {
+    dom.predictInput.focus();
+    return;
+  }
+
+  const verdict = judgePrediction(answer, pending.variable);
+  state.predictScore.total += 1;
+  if (verdict.result === "correct") {
+    state.predictScore.correct += 1;
+  }
+  revealPrediction(pending, verdict);
+}
+
+function skipPrediction() {
+  const pending = state.predictionPending;
+  if (pending) {
+    revealPrediction(pending, null);
+  }
+}
+
+function revealPrediction(pending, verdict) {
+  state.predictionPending = null;
+  state.predictionRevealing = true;
+  selectStep(pending.targetIndex);
+  state.predictionRevealing = false;
+
+  const answerText = `${pending.name} = ${pending.variable.repr}`;
+  let message;
+  let tone;
+  if (!verdict) {
+    tone = "skipped";
+    message = `정답은 ${answerText} 이에요.`;
+  } else if (verdict.result === "correct") {
+    tone = "correct";
+    message = `🎉 맞았어요! ${answerText}${verdict.note ? ` · ${verdict.note}` : ""}`;
+  } else if (verdict.result === "type") {
+    tone = "close";
+    message = `값은 같지만 자료형이 달라요. 정답은 ${answerText} (${pending.variable.type}) 이에요.`;
+  } else {
+    tone = "wrong";
+    message = `아쉬워요. 정답은 ${answerText} 이에요. 아래 장면에서 왜 그렇게 되는지 확인해 보세요.`;
+  }
+
+  dom.predictCard.hidden = false;
+  dom.predictCard.dataset.state = tone;
+  dom.predictForm.hidden = true;
+  dom.predictFeedback.hidden = false;
+  dom.predictFeedback.textContent = message;
+  updatePredictControls();
+  // 입력칸에서 포커스를 빼서 → 키나 Space로 바로 다음 단계를 볼 수 있게 한다.
+  dom.nextStepButton.focus();
+}
+
+function hidePredictionCard() {
+  state.predictionPending = null;
+  if (!dom.predictCard) {
+    return;
+  }
+  dom.predictCard.hidden = true;
+  dom.predictCard.dataset.state = "";
+  dom.predictFeedback.hidden = true;
+  dom.predictFeedback.textContent = "";
+}
+
+function judgePrediction(answer, variable) {
+  const type = normalizeType(variable.type);
+  const expected = String(variable.repr ?? "");
+  let raw = answer.trim();
+
+  // "total = 10"처럼 변수 이름까지 적어도 값만 비교한다.
+  const assignment = raw.match(/^[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)\s*(.+)$/);
+  if (assignment) {
+    raw = assignment[1].trim();
+  }
+
+  const quoted = raw.match(/^(['"])([\s\S]*)\1$/);
+  const unquoted = quoted ? quoted[2] : raw;
+
+  if (type === "str") {
+    const expectedText = expected.slice(1, -1);
+    if (unquoted !== expectedText) {
+      return { result: "wrong" };
+    }
+    return quoted ? { result: "correct" } : { result: "correct", note: "문자열이라 실제로는 따옴표가 붙어요" };
+  }
+
+  if (type === "int" || type === "float") {
+    const given = Number(unquoted.replace(/_/g, ""));
+    const target = Number(expected);
+    if (!unquoted || !Number.isFinite(given)) {
+      return { result: "wrong" };
+    }
+
+    const sameValue = given === target || (type === "float" && Math.abs(given - target) < 1e-9 * Math.max(1, Math.abs(target)));
+    if (!sameValue) {
+      return { result: "wrong" };
+    }
+
+    if (quoted) {
+      return { result: "type" };
+    }
+
+    const givenIsFloat = /[.eE]/.test(unquoted);
+    if (givenIsFloat !== (type === "float")) {
+      return { result: "type" };
+    }
+
+    return given === target ? { result: "correct" } : { result: "correct", note: `컴퓨터에는 ${expected}로 저장돼요` };
+  }
+
+  if (type === "bool" || type === "none") {
+    if (quoted || raw.toLowerCase() !== expected.toLowerCase()) {
+      return { result: "wrong" };
+    }
+    return raw === expected ? { result: "correct" } : { result: "correct", note: `파이썬에서는 ${expected}처럼 첫 글자를 대문자로 써요` };
+  }
+
+  return { result: raw === expected ? "correct" : "wrong" };
 }
 
 function jumpToNextIteration() {
@@ -843,6 +1079,9 @@ function selectStep(index) {
   }
 
   closeDetailPreview({ immediate: true });
+  if (!state.predictionRevealing) {
+    hidePredictionCard();
+  }
   const safeIndex = Math.min(Math.max(index, 0), state.executionSteps.length - 1);
   const snapshot = state.executionSteps[safeIndex];
 

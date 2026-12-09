@@ -1665,6 +1665,116 @@ textarea,
   font-size: 0.84rem;
 }
 
+/* 예측하며 보기 */
+.step-button-predict {
+  background: linear-gradient(135deg, #fff5e6, #fff9ee);
+  border-color: rgba(241, 188, 87, 0.4);
+  color: #8b6b24;
+}
+
+.step-button-predict.is-active {
+  background: linear-gradient(135deg, #f6c66b, #f1bc57);
+  border-color: rgba(214, 152, 40, 0.6);
+  color: #4a3510;
+  font-weight: 700;
+}
+
+.predict-score {
+  align-self: center;
+  color: #8b6b24;
+  font-size: 0.82rem;
+}
+
+.predict-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #fffaf0;
+  border: 2px solid rgba(241, 188, 87, 0.55);
+}
+
+.predict-card[data-state="correct"] {
+  background: #effaf3;
+  border-color: rgba(46, 125, 83, 0.4);
+}
+
+.predict-card[data-state="wrong"] {
+  background: #fff3f4;
+  border-color: rgba(199, 92, 103, 0.4);
+}
+
+.predict-card[data-state="close"],
+.predict-card[data-state="skipped"] {
+  background: #f4f8ff;
+  border-color: rgba(80, 142, 232, 0.35);
+}
+
+.predict-title,
+.predict-question,
+.predict-feedback {
+  margin: 0;
+}
+
+.predict-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #8b6b24;
+}
+
+.predict-question {
+  line-height: 1.6;
+}
+
+.predict-code {
+  justify-self: start;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(136, 170, 193, 0.25);
+  font-family: "Consolas", "D2Coding", monospace;
+  white-space: pre;
+}
+
+.predict-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.predict-input {
+  flex: 1 1 160px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgba(136, 170, 193, 0.4);
+  border-radius: 12px;
+  font-family: "Consolas", "D2Coding", monospace;
+  font-size: 0.95rem;
+}
+
+.predict-input:focus {
+  outline: 2px solid rgba(76, 185, 173, 0.5);
+  outline-offset: 1px;
+}
+
+.predict-feedback {
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.predict-card[data-state="correct"] .predict-feedback {
+  color: var(--success);
+}
+
+.predict-card[data-state="wrong"] .predict-feedback {
+  color: var(--error);
+}
+
+.predict-card[data-state="close"] .predict-feedback,
+.predict-card[data-state="skipped"] .predict-feedback {
+  color: #2b5f9a;
+}
+
 @media (max-width: 1180px) {
   .hero,
   .workspace {
