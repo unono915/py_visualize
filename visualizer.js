@@ -276,6 +276,11 @@ function bindEvents() {
   dom.predictToggle.addEventListener("click", togglePredictMode);
   dom.predictForm.addEventListener("submit", submitPrediction);
   dom.predictSkip.addEventListener("click", skipPrediction);
+  dom.tracePanel.addEventListener("toggle", () => {
+    if (dom.tracePanel.open && state.currentStepIndex >= 0) {
+      updateTraceTable(state.currentStepIndex);
+    }
+  });
   dom.retryLoadButton.addEventListener("click", () => {
     startLoad().catch(() => {});
   });
@@ -405,7 +410,9 @@ function consumeSharedCodeFromHash() {
 }
 
 function buildShareUrl(code) {
-  return `${window.location.origin}${window.location.pathname}#${SHARE_HASH_KEY}=${encodeShareCode(code)}`;
+  // file:// 로 열면 location.origin이 "null"이므로 href에서 주소 부분만 잘라 쓴다.
+  const baseUrl = window.location.href.split(/[?#]/)[0];
+  return `${baseUrl}#${SHARE_HASH_KEY}=${encodeShareCode(code)}`;
 }
 
 async function shareCurrentCode() {
@@ -863,7 +870,7 @@ function stepForward() {
 // ---------- 예측하며 보기 ----------
 // 다음 줄이 변수에 값을 넣는 줄이면, 실행 결과를 보여 주기 전에 학생이 먼저 값을 예측한다.
 const PREDICTABLE_TYPES = new Set(["int", "float", "str", "bool", "none"]);
-const ASSIGNMENT_PATTERN = /^([A-Za-z_][A-Za-z0-9_]*)\s*(\*\*=|\/\/=|\+=|-=|\*=|\/=|%=|=(?!=))/;
+const ASSIGNMENT_PATTERN = /^([\p{L}_][\p{L}\p{N}_]*)\s*(\*\*=|\/\/=|\+=|-=|\*=|\/=|%=|=(?!=))/u;
 
 function togglePredictMode() {
   state.predictMode = !state.predictMode;
@@ -1013,7 +1020,7 @@ function judgePrediction(answer, variable) {
   let raw = answer.trim();
 
   // "total = 10"처럼 변수 이름까지 적어도 값만 비교한다.
-  const assignment = raw.match(/^[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)\s*(.+)$/);
+  const assignment = raw.match(/^[\p{L}_][\p{L}\p{N}_]*\s*=(?!=)\s*(.+)$/u);
   if (assignment) {
     raw = assignment[1].trim();
   }
@@ -3576,7 +3583,7 @@ function handleGlobalKeydown(event) {
       break;
     case " ":
       // 버튼에 포커스가 있으면 브라우저가 이미 클릭을 처리하므로 두 번 실행하지 않는다.
-      if (event.target instanceof HTMLButtonElement) {
+      if (event.target instanceof Element && event.target.closest("button, summary, a")) {
         return;
       }
       event.preventDefault();
