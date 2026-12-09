@@ -161,6 +161,7 @@ function cacheDom() {
   dom.runButton = document.getElementById("runButton");
   dom.stepRunButton = document.getElementById("stepRunButton");
   dom.resetButton = document.getElementById("resetButton");
+  dom.newStartButton = document.getElementById("newStartButton");
   dom.loadingOverlay = document.getElementById("loadingOverlay");
   dom.loadMessage = document.getElementById("loadMessage");
   dom.progressBar = document.getElementById("progressBar");
@@ -222,6 +223,7 @@ function bindEvents() {
     requestExecute({ initialStepIndex: 0, consolePlayback: true })
   );
   dom.resetButton.addEventListener("click", resetWorkspace);
+  dom.newStartButton.addEventListener("click", startFresh);
   dom.retryLoadButton.addEventListener("click", () => {
     startLoad().catch(() => {});
   });
@@ -376,6 +378,29 @@ function insertAutoIndentedNewline() {
   updateLineNumbers();
   persistDraft(dom.codeInput.value);
   syncLineNumbers();
+}
+
+// 공용 PC에서 앞 사람의 코드가 남지 않도록 저장된 초안을 지우고 기본 예제로 돌아간다.
+function startFresh() {
+  if (state.isRunning || state.inputResolve) {
+    return;
+  }
+
+  const defaultExample = getExampleById(DEFAULT_EXAMPLE_ID) || EXAMPLES[0];
+  stopPlayback();
+  state.activeExampleId = defaultExample.id;
+  dom.codeInput.value = defaultExample.code;
+  state.lastResult = null;
+  state.lastExecutedSource = "";
+  clearStepExplorer();
+  updateExampleButtons();
+  updateLineNumbers();
+  syncLineNumbers();
+  renderConsole("", "");
+  renderEmptyState();
+  dom.variableCount.textContent = "0개 변수";
+  localStorage.removeItem(STORAGE_KEY);
+  dom.codeInput.focus();
 }
 
 function resetWorkspace() {
@@ -549,6 +574,12 @@ function setupStepExplorer(result, source, options = {}) {
   state.currentSourceLines = source.split("\n");
   state.loopStepMeta = buildLoopStepMeta(state.executionSteps, state.currentSourceLines);
   state.conditionStepMeta = buildConditionStepMeta(state.executionSteps, state.currentSourceLines);
+  state.executionSteps.forEach((step, index) => {
+    if (step?.is_final_summary) {
+      state.loopStepMeta[index] = null;
+      state.conditionStepMeta[index] = null;
+    }
+  });
   state.stepsTruncated = Boolean(result.steps_truncated);
   state.consolePlaybackEnabled = Boolean(options.consolePlayback);
 
@@ -728,6 +759,10 @@ function buildStepNarration(snapshot, diff, stepIndex) {
   const consoleDelta = getStepConsoleDelta(previousSnapshot, snapshot);
   const addedConsoleLines = getConsoleLineCount(consoleDelta);
   const conditionDecision = state.conditionStepMeta[stepIndex]?.decision || null;
+
+  if (snapshot?.is_final_summary) {
+    return `기록은 ${stepIndex}단계까지만 남겼고, 그 뒤에도 코드는 끝까지 실행됐습니다. 지금 보이는 값이 실행이 모두 끝난 뒤의 최종 상태입니다.`;
+  }
 
   if (inputEvents.length) {
     if (created.length === 1) {
@@ -1966,7 +2001,9 @@ function buildStudentErrorHint(errorText) {
   let message = "";
 
   if (type === "SyntaxError") {
-    if (/expected ':'/.test(detail) || /expected ':'/.test(normalized)) {
+    if (/일반 함수 내부의 input\(\)/.test(detail)) {
+      message = "input()은 함수 바깥에서 먼저 받아 변수에 저장한 뒤, 그 변수를 함수에 넘겨 주세요.";
+    } else if (/expected ':'/.test(detail) || /expected ':'/.test(normalized)) {
       message = "for/if/while/def 문 끝에 ':'가 빠졌는지 확인해 보세요.";
     } else if (/unterminated string literal|EOL while scanning string literal/.test(normalized)) {
       message = "문자열 따옴표가 닫혔는지 확인해 보세요.";
@@ -2031,6 +2068,12 @@ function extractPythonErrorInfo(errorText) {
 }
 
 function extractErrorLineNumber(errorText) {
+  // 실행기가 붙인 "(line N)" 표기가 실제 오류 줄이므로 가장 먼저 사용한다.
+  const studentLine = errorText.match(/\(line\s+(\d+)\)/);
+  if (studentLine) {
+    return Number(studentLine[1]);
+  }
+
   const matches = [...errorText.matchAll(/line\s+(\d+)/g)];
   if (!matches.length) {
     return 0;
@@ -3195,12 +3238,11 @@ import js
 
 __source = ${JSON.stringify(source)}
 __STEP_LIMIT = 400
-__TRACE_EVENT_LIMIT = 12000
 __EXECUTION_TIME_LIMIT = 2.5
 __steps = []
 __steps_truncated = False
 __trace_state = {}
-__trace_event_count = 0
+__last_module_line = 0
 __trace_started_at = time.perf_counter()
 __trace_paused_duration = 0.0
 __pending_input_events = []
@@ -3519,7 +3561,9 @@ def __codex_finalize_input_step(executed_line):
     __append_step(executed_line, frame)
 
 def __append_step(executed_line, frame):
-    global __steps_truncated
+    global __steps_truncated, __last_module_line
+    if frame.f_code.co_name == '<module>':
+        __last_module_line = executed_line
     if __steps_truncated:
         return
     if len(__steps) >= __STEP_LIMIT:
@@ -3529,18 +3573,43 @@ def __append_step(executed_line, frame):
     __steps.append(__build_step_payload(executed_line, frame))
 
 def __guard_execution_limit():
-    global __trace_event_count
-    __trace_event_count += 1
-
-    if __trace_event_count > __TRACE_EVENT_LIMIT:
-        raise __ExecutionLimitError(
-            '실행이 너무 오래 계속되고 있어 중단했습니다. 무한 반복문일 수 있으니 조건이나 반복 횟수를 확인해 주세요.'
-        )
-
+    # 단계 기록은 __STEP_LIMIT에서 멈추지만 실행은 끝까지 계속한다.
+    # 무한 반복 여부는 실행 시간(input() 대기 시간 제외)으로만 판단한다.
     if time.perf_counter() - __trace_started_at - __trace_paused_duration > __EXECUTION_TIME_LIMIT:
         raise __ExecutionLimitError(
-            '실행 시간이 너무 길어 중단했습니다. while 문이나 반복 조건을 다시 확인해 주세요.'
+            f'실행 시간이 {__EXECUTION_TIME_LIMIT:g}초를 넘어 중단했습니다. 무한 반복문일 수 있으니 while 문의 조건이나 반복 횟수를 확인해 주세요.'
         )
+
+__ERROR_HINTS = (
+    (TabError, '들여쓰기 오류: 탭과 공백이 섞여 있어요. 공백 4칸으로 통일해 주세요.'),
+    (IndentationError, '들여쓰기 오류: 줄 앞의 공백(들여쓰기)이 맞지 않아요.'),
+    (SyntaxError, '문법 오류: 파이썬 문법에 맞지 않게 쓴 부분이 있어요.'),
+    (NameError, '이름 오류: 아직 만들지 않은 변수나 함수 이름을 사용했어요.'),
+    (TypeError, '자료형 오류: 함께 쓸 수 없는 종류의 값끼리 계산하거나 호출했어요.'),
+)
+
+def __format_student_error(exc):
+    error_type = type(exc).__name__
+    if isinstance(exc, SyntaxError):
+        line = exc.lineno if exc.filename == '<student_code>' else None
+        detail = exc.msg or str(exc)
+    else:
+        student_frames = [
+            frame for frame in traceback.extract_tb(exc.__traceback__)
+            if frame.filename == '<student_code>'
+        ]
+        line = student_frames[-1].lineno if student_frames else None
+        detail = str(exc)
+
+    lines = []
+    if line:
+        lines.append(f'{line}번째 줄에서 오류가 났어요. (line {line})')
+    lines.append(f'{error_type}: {detail}' if detail else error_type)
+    for hint_type, hint in __ERROR_HINTS:
+        if line and isinstance(exc, hint_type):
+            lines.append(hint)
+            break
+    return '\\n'.join(lines)
 
 def __tracer(frame, event, arg):
     if frame.f_code.co_filename != '<student_code>':
@@ -3596,12 +3665,25 @@ try:
             await __result
 except __ExecutionLimitError as __limit_error:
     __error = str(__limit_error)
-except Exception:
-    __tb = traceback.format_exc().strip().splitlines()
-    __error = '\\n'.join(__tb[-4:])
+except Exception as __exc:
+    __error = __format_student_error(__exc)
 finally:
     sys.settrace(None)
     builtins.input = __original_input
+
+if __steps_truncated:
+    # 기록 한도 이후에도 실행은 끝까지 진행됐으므로, 최종 상태를 마지막 단계로 덧붙인다.
+    __steps.append({
+        'line': __last_module_line or (__steps[-1]['line'] if __steps else 0),
+        'globals': __collect_variables(__scope),
+        'frames': [{'label': 'Global Frame', 'line': __last_module_line, 'locals': []}],
+        'active_locals': [],
+        'frame_label': 'Global Frame',
+        'stdout': __stdout.getvalue(),
+        'stderr': __stderr.getvalue(),
+        'input_events': [],
+        'is_final_summary': True,
+    })
 
 json.dumps({
     'stdout': __stdout.getvalue(),
