@@ -1841,3 +1841,21 @@ textarea,
     font-size: 0.82rem;
   }
 }
+
+/* 하단 법적 고지 (개인정보 처리방침 · 이용약관 · 저작권) */
+.site-legal {
+  margin: 20px auto 4px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-soft);
+}
+
+.site-legal a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.site-legal span[aria-hidden] {
+  margin: 0 6px;
+}

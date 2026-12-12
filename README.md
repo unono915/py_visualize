@@ -91,6 +91,9 @@ http://127.0.0.1:8000/
 
 ```text
 index.html      메인 페이지 구조
+privacy.html    개인정보 처리방침
+terms.html      이용약관
+LICENSE         라이선스 (CC BY-NC-SA 4.0)
 style.css       전체 UI 스타일
 visualizer.js   실행 로직, Pyodide 연동, 시각화 로직
 README.md       프로젝트 소개 및 사용 가이드
@@ -104,14 +107,31 @@ README.md       프로젝트 소개 및 사용 가이드
 - Vercel
 - Netlify
 
-배포 시 핵심 파일은 아래 4개입니다.
+배포 시 핵심 파일은 아래와 같습니다.
 
 ```text
 index.html
 style.css
 visualizer.js
+privacy.html
+terms.html
 README.md
 ```
+
+## 개인정보 처리방침 · 이용약관
+
+- [개인정보 처리방침](https://unono915.github.io/py_visualize/privacy.html): 회원가입·서버가 없어 개인정보를 수집하지 않습니다. 작성 중인 코드는 학생 브라우저에만 저장됩니다.
+- [이용약관](https://unono915.github.io/py_visualize/terms.html)
+
+## 라이선스
+
+© 2026 지윤호. 이 프로젝트는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ko)(저작자표시-비영리-동일조건변경허락)로 공개합니다.
+
+- 포크해서 고쳐 쓰고 수업에 활용할 수 있습니다. 원저작자와 이 저장소 주소를 밝혀 주세요.
+- 영리 목적으로는 쓸 수 없습니다.
+- 고친 결과물도 같은 라이선스로 공개해야 합니다.
+
+Pyodide(MPL 2.0)와 글꼴 Gaegu·Gowun Dodum·JetBrains Mono(SIL OFL 1.1)는 각자의 라이선스를 따릅니다. 자세한 내용은 [LICENSE](LICENSE)를 보세요.
 
 ## 주의 사항
 
