@@ -125,7 +125,7 @@ README.md
 
 ## 라이선스
 
-© 2026 지윤호. 이 프로젝트는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ko)(저작자표시-비영리-동일조건변경허락)로 공개합니다.
+© 2026 경문고등학교 교사 지윤호. 이 프로젝트는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ko)(저작자표시-비영리-동일조건변경허락)로 공개합니다.
 
 - 포크해서 고쳐 쓰고 수업에 활용할 수 있습니다. 원저작자와 이 저장소 주소를 밝혀 주세요.
 - 영리 목적으로는 쓸 수 없습니다.
